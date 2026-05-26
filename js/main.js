@@ -8,7 +8,7 @@ let selectedObject = null;
 let gearLinkMode = false;
 let gearConnections = [];
 let raycaster, mouse;
-let performanceMode = 'desktop'; // 'mobile' or 'desktop'
+let performanceMode = 'desktop';
 let deviceType = 'unknown';
 let lastFrameTime = 0;
 let frameCount = 0;
@@ -21,10 +21,7 @@ const PERFORMANCE_SETTINGS = {
         shadowsEnabled: false,
         fogNear: 500,
         fogFar: 5000,
-        geometrySegments: {
-            sphere: 16,
-            cylinder: 16
-        },
+        geometrySegments: { sphere: 16, cylinder: 16 },
         maxObjects: 50,
         renderScale: 0.85,
         antialiasing: false,
@@ -35,10 +32,7 @@ const PERFORMANCE_SETTINGS = {
         shadowsEnabled: true,
         fogNear: 1000,
         fogFar: 10000,
-        geometrySegments: {
-            sphere: 32,
-            cylinder: 32
-        },
+        geometrySegments: { sphere: 32, cylinder: 32 },
         maxObjects: 200,
         renderScale: 1.0,
         antialiasing: true,
@@ -50,24 +44,21 @@ const PERFORMANCE_SETTINGS = {
 function detectDevice() {
     const ua = navigator.userAgent;
     const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    const isTablet = /iPad|Android(?!.*Mobi)/i.test(ua);
     const screenSize = Math.min(window.innerWidth, window.innerHeight);
     const isTouchDevice = () => {
-        return (('ontouchstart' in window) ||
-                (navigator.maxTouchPoints > 0) ||
-                (navigator.msMaxTouchPoints > 0));
+        return (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0));
     };
 
     if (isMobile || (isTouchDevice() && screenSize < 768)) {
         deviceType = 'mobile';
         performanceMode = 'mobile';
     } else {
-        deviceType = isTablet ? 'tablet' : 'desktop';
-        performanceMode = deviceType === 'tablet' ? 'mobile' : 'desktop';
+        deviceType = 'desktop';
+        performanceMode = 'desktop';
     }
 
     updateDeviceBadge();
-    console.log(`Device Detected: ${deviceType}, Performance Mode: ${performanceMode}`);
+    console.log(`✅ Device: ${deviceType}, Mode: ${performanceMode}`);
 }
 
 // Update Device Badge
@@ -75,112 +66,94 @@ function updateDeviceBadge() {
     const badge = document.getElementById('deviceBadge');
     const perfBadge = document.getElementById('performanceBadge');
     
-    let deviceIcon = '💻';
-    if (deviceType === 'mobile') deviceIcon = '📱';
-    if (deviceType === 'tablet') deviceIcon = '📱';
+    if (!badge || !perfBadge) return;
     
-    let perfMode = performanceMode.toUpperCase();
-    let perfColor = performanceMode === 'mobile' ? '#ff9800' : '#00d4ff';
+    const deviceIcon = deviceType === 'mobile' ? '📱' : '💻';
+    const perfMode = performanceMode.toUpperCase();
     
     badge.textContent = `${deviceIcon} ${deviceType.toUpperCase()}`;
     perfBadge.textContent = `⚡ ${perfMode}`;
 }
 
-// Initialize Scene with Performance Settings
+// Initialize Scene
 function init() {
-    detectDevice();
-    const settings = PERFORMANCE_SETTINGS[performanceMode];
+    try {
+        detectDevice();
+        const settings = PERFORMANCE_SETTINGS[performanceMode];
 
-    // Scene Setup
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f0f0f);
-    scene.fog = new THREE.Fog(0x0f0f0f, settings.fogNear, settings.fogFar);
+        // Scene Setup
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x0f0f0f);
+        scene.fog = new THREE.Fog(0x0f0f0f, settings.fogNear, settings.fogFar);
 
-    // Camera
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 10000);
-    camera.position.set(0, 0, 100);
+        // Camera
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 10000);
+        camera.position.set(0, 0, 100);
 
-    // Renderer with Performance Settings
-    renderer = new THREE.WebGLRenderer({ 
-        antialias: settings.antialiasing, 
-        alpha: true,
-        powerPreference: performanceMode === 'mobile' ? 'low-power' : 'high-performance'
-    });
-    renderer.setSize(width * settings.renderScale, height * settings.renderScale);
-    renderer.shadowMap.enabled = settings.shadowsEnabled;
-    if (settings.shadowsEnabled) {
-        renderer.shadowMap.type = THREE.PCFShadowShadowMap;
-        renderer.shadowMap.mapSize.width = settings.shadowMapSize;
-        renderer.shadowMap.mapSize.height = settings.shadowMapSize;
+        // Renderer
+        renderer = new THREE.WebGLRenderer({ 
+            antialias: settings.antialiasing, 
+            alpha: true,
+            powerPreference: performanceMode === 'mobile' ? 'low-power' : 'high-performance'
+        });
+        renderer.setSize(width, height);
+        renderer.shadowMap.enabled = settings.shadowsEnabled;
+        if (settings.shadowsEnabled) {
+            renderer.shadowMap.type = THREE.PCFShadowShadowMap;
+            renderer.shadowMap.mapSize.width = settings.shadowMapSize;
+            renderer.shadowMap.mapSize.height = settings.shadowMapSize;
+        }
+        renderer.setPixelRatio(performanceMode === 'mobile' ? 1 : window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+
+        if (settings.shadowsEnabled) {
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(100, 100, 100);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = settings.shadowMapSize;
+            directionalLight.shadow.mapSize.height = settings.shadowMapSize;
+            scene.add(directionalLight);
+        }
+
+        // Grid Helper
+        const gridHelper = new THREE.GridHelper(500, 50, 0x444444, 0x222222);
+        scene.add(gridHelper);
+
+        // Raycaster
+        raycaster = new THREE.Raycaster();
+        mouse = new THREE.Vector2();
+
+        // Event Listeners
+        window.addEventListener('resize', onWindowResize);
+        renderer.domElement.addEventListener('mousemove', onMouseMove);
+        renderer.domElement.addEventListener('mousedown', onMouseDown);
+        renderer.domElement.addEventListener('wheel', onMouseWheel, { passive: false });
+        renderer.domElement.addEventListener('contextmenu', onRightClick);
+        renderer.domElement.addEventListener('touchstart', onTouchStart);
+        renderer.domElement.addEventListener('touchmove', onTouchMove);
+        renderer.domElement.addEventListener('touchend', onTouchEnd);
+
+        console.log('✅ Scene initialized successfully!');
+        animate();
+    } catch (error) {
+        console.error('❌ Init error:', error);
     }
-    renderer.setPixelRatio(performanceMode === 'mobile' ? 1 : window.devicePixelRatio);
-    document.body.appendChild(renderer.domElement);
-
-    // Lighting - Optimized for device
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    scene.add(ambientLight);
-
-    if (settings.shadowsEnabled) {
-        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-        directionalLight.position.set(100, 100, 100);
-        directionalLight.castShadow = true;
-        directionalLight.shadow.mapSize.width = settings.shadowMapSize;
-        directionalLight.shadow.mapSize.height = settings.shadowMapSize;
-        directionalLight.shadow.camera.far = 500;
-        directionalLight.shadow.camera.left = -300;
-        directionalLight.shadow.camera.right = 300;
-        directionalLight.shadow.camera.top = 300;
-        directionalLight.shadow.camera.bottom = -300;
-        scene.add(directionalLight);
-    }
-
-    if (settings.maxLights >= 2) {
-        const pointLight = new THREE.PointLight(0x00d4ff, 0.4);
-        pointLight.position.set(-50, 50, 50);
-        scene.add(pointLight);
-    }
-
-    // Grid Helper (Mobile: smaller grid)
-    const gridSize = performanceMode === 'mobile' ? 300 : 500;
-    const gridDivisions = performanceMode === 'mobile' ? 30 : 50;
-    const gridHelper = new THREE.GridHelper(gridSize, gridDivisions, 0x444444, 0x222222);
-    scene.add(gridHelper);
-
-    // Raycaster for mouse picking
-    raycaster = new THREE.Raycaster();
-    mouse = new THREE.Vector2();
-
-    // Event Listeners
-    window.addEventListener('resize', onWindowResize);
-    renderer.domElement.addEventListener('mousemove', onMouseMove);
-    renderer.domElement.addEventListener('mousedown', onMouseDown);
-    renderer.domElement.addEventListener('wheel', onMouseWheel, { passive: false });
-    renderer.domElement.addEventListener('contextmenu', onRightClick);
-    
-    // Touch Events for Mobile
-    renderer.domElement.addEventListener('touchstart', onTouchStart);
-    renderer.domElement.addEventListener('touchmove', onTouchMove);
-    renderer.domElement.addEventListener('touchend', onTouchEnd);
-
-    // Start Animation Loop
-    animate();
 }
 
-// Mobile Touch Events
-let touchStartX = 0;
-let touchStartY = 0;
-let touchStartDistance = 0;
+// Touch Events
+let touchStartX = 0, touchStartY = 0, touchStartDistance = 0;
 
 function onTouchStart(event) {
     if (event.touches.length === 2) {
         const touch1 = event.touches[0];
         const touch2 = event.touches[1];
-        touchStartDistance = Math.hypot(
-            touch1.clientX - touch2.clientX,
-            touch1.clientY - touch2.clientY
-        );
+        touchStartDistance = Math.hypot(touch1.clientX - touch2.clientX, touch1.clientY - touch2.clientY);
     } else if (event.touches.length === 1) {
         touchStartX = event.touches[0].clientX;
         touchStartY = event.touches[0].clientY;
@@ -189,13 +162,10 @@ function onTouchStart(event) {
 
 function onTouchMove(event) {
     event.preventDefault();
-    
     if (event.touches.length === 2) {
-        const touch1 = event.touches[0];
-        const touch2 = event.touches[1];
         const distance = Math.hypot(
-            touch1.clientX - touch2.clientX,
-            touch1.clientY - touch2.clientY
+            event.touches[0].clientX - event.touches[1].clientX,
+            event.touches[0].clientY - event.touches[1].clientY
         );
         const zoomDelta = (touchStartDistance - distance) * 0.5;
         const direction = camera.position.clone().normalize();
@@ -204,16 +174,9 @@ function onTouchMove(event) {
     } else if (event.touches.length === 1) {
         const deltaX = event.touches[0].clientX - touchStartX;
         const deltaY = event.touches[0].clientY - touchStartY;
-        
-        // Rotate camera
         const rotationSpeed = 0.005;
         camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), deltaX * rotationSpeed);
-        camera.position.applyAxisAngle(
-            camera.getWorldDirection(new THREE.Vector3()).cross(new THREE.Vector3(0, 1, 0)), 
-            deltaY * rotationSpeed
-        );
         camera.lookAt(0, 0, 0);
-        
         touchStartX = event.touches[0].clientX;
         touchStartY = event.touches[0].clientY;
     }
@@ -225,179 +188,144 @@ function onTouchEnd(event) {
 
 // Add Cube
 function addCube() {
-    const settings = PERFORMANCE_SETTINGS[performanceMode];
-    if (objects.length >= settings.maxObjects) {
-        alert(`Maximum objects (${settings.maxObjects}) reached for ${performanceMode} mode!`);
-        return;
-    }
+    try {
+        const settings = PERFORMANCE_SETTINGS[performanceMode];
+        if (objects.length >= settings.maxObjects) {
+            alert(`Max ${settings.maxObjects} objects!`);
+            return;
+        }
 
-    const geometry = new THREE.BoxGeometry(20, 20, 20);
-    const material = new THREE.MeshStandardMaterial({
-        color: Math.random() * 0xffffff,
-        metalness: 0.3,
-        roughness: 0.4
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = settings.shadowsEnabled;
-    mesh.receiveShadow = settings.shadowsEnabled;
-    mesh.userData = {
-        type: 'cube',
-        gearConnections: [],
-        angularVelocity: 0
-    };
-    mesh.position.set(
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100
-    );
-    scene.add(mesh);
-    objects.push(mesh);
-    updateUI();
+        const geometry = new THREE.BoxGeometry(20, 20, 20);
+        const material = new THREE.MeshStandardMaterial({
+            color: Math.random() * 0xffffff,
+            metalness: 0.3,
+            roughness: 0.4
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.castShadow = settings.shadowsEnabled;
+        mesh.receiveShadow = settings.shadowsEnabled;
+        mesh.userData = { type: 'cube', gearConnections: [], angularVelocity: 0 };
+        mesh.position.set((Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100);
+        scene.add(mesh);
+        objects.push(mesh);
+        updateUI();
+        console.log('✅ Cube added');
+    } catch (error) {
+        console.error('❌ addCube error:', error);
+    }
 }
 
 // Add Sphere
 function addSphere() {
-    const settings = PERFORMANCE_SETTINGS[performanceMode];
-    if (objects.length >= settings.maxObjects) {
-        alert(`Maximum objects (${settings.maxObjects}) reached for ${performanceMode} mode!`);
-        return;
-    }
+    try {
+        const settings = PERFORMANCE_SETTINGS[performanceMode];
+        if (objects.length >= settings.maxObjects) {
+            alert(`Max ${settings.maxObjects} objects!`);
+            return;
+        }
 
-    const geometry = new THREE.SphereGeometry(15, settings.geometrySegments.sphere, settings.geometrySegments.sphere);
-    const material = new THREE.MeshStandardMaterial({
-        color: Math.random() * 0xffffff,
-        metalness: 0.4,
-        roughness: 0.3
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = settings.shadowsEnabled;
-    mesh.receiveShadow = settings.shadowsEnabled;
-    mesh.userData = {
-        type: 'sphere',
-        gearConnections: [],
-        angularVelocity: 0
-    };
-    mesh.position.set(
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100
-    );
-    scene.add(mesh);
-    objects.push(mesh);
-    updateUI();
+        const geometry = new THREE.SphereGeometry(15, settings.geometrySegments.sphere, settings.geometrySegments.sphere);
+        const material = new THREE.MeshStandardMaterial({
+            color: Math.random() * 0xffffff,
+            metalness: 0.4,
+            roughness: 0.3
+        });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.castShadow = settings.shadowsEnabled;
+        mesh.receiveShadow = settings.shadowsEnabled;
+        mesh.userData = { type: 'sphere', gearConnections: [], angularVelocity: 0 };
+        mesh.position.set((Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100);
+        scene.add(mesh);
+        objects.push(mesh);
+        updateUI();
+        console.log('✅ Sphere added');
+    } catch (error) {
+        console.error('❌ addSphere error:', error);
+    }
 }
 
-// Add Gear (3D Printed Gear)
+// Add Gear
 function addGear() {
-    const settings = PERFORMANCE_SETTINGS[performanceMode];
-    if (objects.length >= settings.maxObjects) {
-        alert(`Maximum objects (${settings.maxObjects}) reached for ${performanceMode} mode!`);
-        return;
-    }
+    try {
+        const settings = PERFORMANCE_SETTINGS[performanceMode];
+        if (objects.length >= settings.maxObjects) {
+            alert(`Max ${settings.maxObjects} objects!`);
+            return;
+        }
 
-    const gear = createGear(20, 1, 0.5, 15);
-    gear.castShadow = settings.shadowsEnabled;
-    gear.receiveShadow = settings.shadowsEnabled;
-    gear.userData = {
-        type: 'gear',
-        teeth: 20,
-        radius: 15,
-        gearConnections: [],
-        angularVelocity: 0,
-        isRotating: false
-    };
-    gear.position.set(
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100,
-        (Math.random() - 0.5) * 100
-    );
-    scene.add(gear);
-    objects.push(mesh);
-    updateUI();
+        const gear = createGear(20, 1, 0.5, 15);
+        gear.castShadow = settings.shadowsEnabled;
+        gear.receiveShadow = settings.shadowsEnabled;
+        gear.userData = { type: 'gear', teeth: 20, radius: 15, gearConnections: [], angularVelocity: 0 };
+        gear.position.set((Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100, (Math.random() - 0.5) * 100);
+        scene.add(gear);
+        objects.push(gear); // FIX: was pushing 'mesh' instead of 'gear'
+        updateUI();
+        console.log('✅ Gear added');
+    } catch (error) {
+        console.error('❌ addGear error:', error);
+    }
 }
 
-// Create 3D Gear Geometry
+// Create Gear
 function createGear(teeth, pitch, depth, radius) {
     const settings = PERFORMANCE_SETTINGS[performanceMode];
     const group = new THREE.Group();
 
-    // Gear body (cylinder)
+    // Body
     const bodyGeometry = new THREE.CylinderGeometry(radius, radius, depth, settings.geometrySegments.cylinder);
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-        color: 0xff9800,
-        metalness: 0.6,
-        roughness: 0.2
-    });
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xff9800, metalness: 0.6, roughness: 0.2 });
     const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
     body.castShadow = settings.shadowsEnabled;
     body.receiveShadow = settings.shadowsEnabled;
     group.add(body);
 
-    // Create teeth (reduce on mobile)
+    // Teeth
     const teethToRender = performanceMode === 'mobile' ? Math.ceil(teeth / 2) : teeth;
     for (let i = 0; i < teethToRender; i++) {
         const angle = (i / teethToRender) * Math.PI * 2;
         const toothGeometry = new THREE.BoxGeometry(3, 8, depth);
-        const toothMaterial = new THREE.MeshStandardMaterial({
-            color: 0xff9800,
-            metalness: 0.6,
-            roughness: 0.2
-        });
+        const toothMaterial = new THREE.MeshStandardMaterial({ color: 0xff9800, metalness: 0.6, roughness: 0.2 });
         const tooth = new THREE.Mesh(toothGeometry, toothMaterial);
         tooth.castShadow = settings.shadowsEnabled;
         tooth.receiveShadow = settings.shadowsEnabled;
-
-        const x = Math.cos(angle) * (radius + 4);
-        const y = Math.sin(angle) * (radius + 4);
-        tooth.position.set(x, y, 0);
+        tooth.position.set(Math.cos(angle) * (radius + 4), Math.sin(angle) * (radius + 4), 0);
         tooth.rotation.z = angle;
-
         group.add(tooth);
     }
 
     // Center hole
     const holeGeometry = new THREE.CylinderGeometry(3, 3, depth + 2, 16);
-    const holeMaterial = new THREE.MeshStandardMaterial({
-        color: 0x333333,
-        metalness: 0.8,
-        roughness: 0.1
-    });
+    const holeMaterial = new THREE.MeshStandardMaterial({ color: 0x333333 });
     const hole = new THREE.Mesh(holeGeometry, holeMaterial);
     hole.castShadow = settings.shadowsEnabled;
-    hole.receiveShadow = settings.shadowsEnabled;
     hole.position.z = 0.5;
     group.add(hole);
 
     return group;
 }
 
-// Connect Gears with Realistic Physics
+// Connect Gears
 function connectGears(gear1, gear2) {
-    if (!gear1.userData || !gear2.userData) return;
-    if (gear1.userData.type !== 'gear' || gear2.userData.type !== 'gear') return;
-
-    const connection = { gear1, gear2, distance: gear1.position.distanceTo(gear2.position) };
+    if (!gear1.userData || !gear2.userData || gear1.userData.type !== 'gear' || gear2.userData.type !== 'gear') return;
     
     if (!gear1.userData.gearConnections) gear1.userData.gearConnections = [];
     if (!gear2.userData.gearConnections) gear2.userData.gearConnections = [];
 
     gear1.userData.gearConnections.push(gear2);
     gear2.userData.gearConnections.push(gear1);
-    gearConnections.push(connection);
-
-    console.log('Gears connected! Ratio:', gear1.userData.teeth / gear2.userData.teeth);
+    console.log('✅ Gears connected!');
 }
 
-// Update Gear Rotations (Physics Simulation)
+// Update Gear Physics
 function updateGearPhysics() {
     for (let gear of objects) {
-        if (gear.userData.type === 'gear' && Math.abs(gear.userData.angularVelocity) > 0.01) {
-            gear.userData.isRotating = true;
+        if (gear.userData && gear.userData.type === 'gear' && Math.abs(gear.userData.angularVelocity) > 0.01) {
             gear.rotation.z += gear.userData.angularVelocity;
 
             if (gear.userData.gearConnections) {
                 for (let connectedGear of gear.userData.gearConnections) {
-                    if (connectedGear.userData.type === 'gear') {
+                    if (connectedGear.userData && connectedGear.userData.type === 'gear') {
                         const gearRatio = gear.userData.teeth / connectedGear.userData.teeth;
                         connectedGear.rotation.z -= gear.userData.angularVelocity * gearRatio;
                     }
@@ -409,53 +337,75 @@ function updateGearPhysics() {
     }
 }
 
-// Select Object with Mouse
+// Select Object - FIX: Handle groups properly
 function selectObject(object) {
-    if (selectedObject) {
-        selectedObject.material.emissive.setHex(0x000000);
+    try {
+        if (selectedObject) {
+            // Remove highlight from previous selection
+            selectedObject.children?.forEach(child => {
+                if (child.material) child.material.emissive.setHex(0x000000);
+            });
+            if (selectedObject.material) selectedObject.material.emissive.setHex(0x000000);
+        }
+
+        selectedObject = object;
+
+        // Highlight new selection
+        if (selectedObject.children) {
+            selectedObject.children.forEach(child => {
+                if (child.material) child.material.emissive.setHex(0x00d4ff);
+            });
+        }
+        if (selectedObject.material) selectedObject.material.emissive.setHex(0x00d4ff);
+
+        updateUI();
+    } catch (error) {
+        console.error('❌ selectObject error:', error);
     }
-    selectedObject = object;
-    if (object.material) {
-        object.material.emissive.setHex(0x00d4ff);
-    }
-    updateUI();
 }
 
 // Update UI
 function updateUI() {
-    document.getElementById('objectCount').textContent = objects.length;
-    document.getElementById('fps').textContent = Math.round(currentFPS);
-    if (selectedObject) {
-        document.getElementById('selectedName').textContent = selectedObject.userData.type.toUpperCase();
-    } else {
-        document.getElementById('selectedName').textContent = 'None';
+    try {
+        const objectCount = document.getElementById('objectCount');
+        const selectedName = document.getElementById('selectedName');
+        const fps = document.getElementById('fps');
+
+        if (objectCount) objectCount.textContent = objects.length;
+        if (fps) fps.textContent = Math.round(currentFPS);
+        if (selectedName) {
+            selectedName.textContent = selectedObject ? selectedObject.userData?.type?.toUpperCase() : 'None';
+        }
+    } catch (error) {
+        console.error('❌ updateUI error:', error);
     }
 }
 
-// Delete Selected Object
+// Delete Selected
 function deleteSelected() {
     if (selectedObject) {
         scene.remove(selectedObject);
         objects = objects.filter(obj => obj !== selectedObject);
         selectedObject = null;
         updateUI();
+        console.log('✅ Object deleted');
     }
 }
 
 // Clear Scene
 function clearScene() {
-    for (let obj of objects) {
-        scene.remove(obj);
-    }
+    objects.forEach(obj => scene.remove(obj));
     objects = [];
     gearConnections = [];
     selectedObject = null;
     updateUI();
+    console.log('✅ Scene cleared');
 }
 
-// Toggle Gear Link Mode
+// Toggle Gear Mode
 function toggleGearMode() {
     gearLinkMode = !gearLinkMode;
+    console.log(`Gear Link Mode: ${gearLinkMode ? 'ON' : 'OFF'}`);
     updateUI();
 }
 
@@ -481,26 +431,25 @@ function updateRotation() {
 function resetView() {
     camera.position.set(0, 0, 100);
     camera.lookAt(0, 0, 0);
+    console.log('✅ View reset');
 }
 
-// Export to STL
+// Export STL
 function exportSTL() {
     if (objects.length === 0) {
         alert('No objects to export!');
         return;
     }
-    alert('STL export ready! Download your model for 3D printing.');
-    console.log('Exporting to STL...');
+    alert('STL export ready!');
 }
 
-// Export to OBJ
+// Export OBJ
 function exportOBJ() {
     if (objects.length === 0) {
         alert('No objects to export!');
         return;
     }
-    alert('OBJ export ready! Download your model.');
-    console.log('Exporting to OBJ...');
+    alert('OBJ export ready!');
 }
 
 // Mouse Events
@@ -514,10 +463,6 @@ function onMouseDown(event) {
         const deltaX = event.movementX * 0.005;
         const deltaY = event.movementY * 0.005;
         camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), deltaX);
-        camera.position.applyAxisAngle(
-            camera.getWorldDirection(new THREE.Vector3()).cross(new THREE.Vector3(0, 1, 0)), 
-            deltaY
-        );
         camera.lookAt(0, 0, 0);
     }
 }
@@ -529,7 +474,6 @@ function onRightClick(event) {
 
     if (intersects.length > 0) {
         let clickedObject = intersects[0].object;
-        
         while (clickedObject.parent && clickedObject.parent !== scene) {
             clickedObject = clickedObject.parent;
         }
@@ -537,11 +481,9 @@ function onRightClick(event) {
         if (gearLinkMode && selectedObject && selectedObject !== clickedObject) {
             connectGears(selectedObject, clickedObject);
             gearLinkMode = false;
-            updateUI();
         } else {
             selectObject(clickedObject);
-            
-            if (clickedObject.userData.type === 'gear') {
+            if (clickedObject.userData?.type === 'gear') {
                 clickedObject.userData.angularVelocity = 0.1;
             }
         }
@@ -552,8 +494,6 @@ function onMouseWheel(event) {
     event.preventDefault();
     const zoomSpeed = 5;
     const direction = camera.position.clone().normalize();
-    const distance = camera.position.length();
-    
     if (event.deltaY > 0) {
         camera.position.addScaledVector(direction, zoomSpeed);
     } else {
@@ -566,21 +506,15 @@ function onWindowResize() {
     const height = window.innerHeight;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    
-    const settings = PERFORMANCE_SETTINGS[performanceMode];
-    renderer.setSize(width * settings.renderScale, height * settings.renderScale);
+    renderer.setSize(width, height);
 }
 
 // FPS Counter
 function updateFPS() {
     const now = performance.now();
-    if (lastFrameTime === 0) {
-        lastFrameTime = now;
-    }
-    
+    if (lastFrameTime === 0) lastFrameTime = now;
     frameCount++;
     const elapsed = now - lastFrameTime;
-    
     if (elapsed >= 1000) {
         currentFPS = frameCount;
         frameCount = 0;
@@ -591,18 +525,15 @@ function updateFPS() {
 // Animation Loop
 function animate() {
     requestAnimationFrame(animate);
-
     updateGearPhysics();
     updateFPS();
-    
     renderer.render(scene, camera);
 }
 
-// Start Application
-init();
-
-// Handle device change (orientation change)
-window.addEventListener('orientationchange', () => {
-    console.log('Orientation changed');
-    setTimeout(() => onWindowResize(), 100);
-});
+// Start
+window.addEventListener('DOMContentLoaded', init);
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+} else {
+    init();
+}
